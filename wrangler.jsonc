@@ -12,6 +12,13 @@
   "name": "hotgyaal",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
+  // Adresse de secours en workers.dev, utile tant que le domaine se propage.
+  "workers_dev": true,
+  // Le site repond sur le domaine nu et sur www (zone geree par Cloudflare).
+  "routes": [
+    { "pattern": "hotgyaal.com", "custom_domain": true },
+    { "pattern": "www.hotgyaal.com", "custom_domain": true }
+  ],
   "assets": {
     "directory": "./out",
     "binding": "ASSETS",
