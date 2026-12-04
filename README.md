@@ -139,6 +139,10 @@ npm run deploy     # next build + wrangler deploy
 Les valeurs publiques sont dans `.env.production` (navigateur) et
 `wrangler.jsonc` (Worker).
 
+La mise en ligne est automatique : chaque modification de la branche `main`
+lance `.github/workflows/deploy.yml`, qui compile et publie le site. Il lui faut
+le secret `CLOUDFLARE_API_TOKEN` dans les reglages du depot GitHub.
+
 ### Coloris des photos
 
 La teinte de chaque coloris est inscrite dans l'adresse de sa photo

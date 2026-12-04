@@ -10,6 +10,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hotgyaal",
+  // Identifiant du compte Cloudflare (public, ce n'est pas un secret).
+  "account_id": "e27187e6211ddbaacebad91e8ab91ff0",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   // Adresse de secours en workers.dev, utile tant que le domaine se propage.

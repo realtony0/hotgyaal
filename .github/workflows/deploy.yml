@@ -1,0 +1,34 @@
+# Mise en ligne automatique sur Cloudflare a chaque modification de la branche
+# principale. Le jeton Cloudflare est un secret du depot :
+#   Settings > Secrets and variables > Actions > CLOUDFLARE_API_TOKEN
+name: Mise en ligne Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Une seule mise en ligne a la fois, dans l'ordre des modifications.
+concurrency:
+  group: mise-en-ligne
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
