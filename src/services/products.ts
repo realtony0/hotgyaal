@@ -42,7 +42,7 @@ const createFileToken = () => {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-const normalizeProduct = (raw: Product): Product => {
+export const normalizeProduct = (raw: Product): Product => {
   const sizes = Array.from(
     new Set(
       (Array.isArray(raw.sizes) ? raw.sizes : [])
@@ -232,13 +232,43 @@ export const getProductBySlug = async (slug: string): Promise<Product | null> =>
 }
 
 /**
- * Fiche produit et ses declinaisons de couleur, en deux requetes ciblees.
+ * Declinaisons de couleur d'une fiche.
  *
- * Les variantes se reconnaissent au nom : "Top Azur - Noir" et
- * "Top Azur - Blanc" partagent la base "Top Azur". On interroge donc ce
- * prefixe plutot que de charger les 600 fiches du catalogue pour en retenir
- * deux ou trois.
+ * Elles se reconnaissent au nom : "Top Azur - Noir" et "Top Azur - Blanc"
+ * partagent la base "Top Azur". On interroge donc ce prefixe plutot que de
+ * charger les 600 fiches du catalogue pour en retenir deux ou trois. Une
+ * erreur ne doit pas empecher d'afficher la fiche : on la renvoie alors seule.
  */
+export const getVariantsOf = async (product: Product): Promise<Product[]> => {
+  const { baseName } = getProductVariantMeta(product)
+
+  try {
+    const { data, error } = await getSupabase()
+      .from('products')
+      .select('*')
+      .eq('main_category', product.main_category)
+      .ilike('name', `${escapeLikePattern(baseName)}%`)
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      throw new Error(error.message)
+    }
+
+    // `ilike` ramene aussi les noms qui commencent pareil sans etre des
+    // declinaisons ("Top Azur Long" face a "Top Azur") : on ne garde que
+    // celles dont la base correspond exactement.
+    const variants = ((data ?? []) as Product[])
+      .map(normalizeProduct)
+      .filter((candidate) => getProductVariantMeta(candidate).baseName === baseName)
+
+    return variants.length ? variants : [product]
+  } catch (error) {
+    console.error('[hotgyaal] chargement des déclinaisons impossible', error)
+    return [product]
+  }
+}
+
+/** Fiche produit et ses declinaisons de couleur, en deux requetes ciblees. */
 export const getProductWithVariants = async (
   slug: string,
 ): Promise<{ product: Product | null; variants: Product[] }> => {
@@ -247,30 +277,7 @@ export const getProductWithVariants = async (
     return { product: null, variants: [] }
   }
 
-  const { baseName } = getProductVariantMeta(product)
-  const client = getSupabase()
-
-  const { data, error } = await client
-    .from('products')
-    .select('*')
-    .eq('main_category', product.main_category)
-    .ilike('name', `${escapeLikePattern(baseName)}%`)
-    .order('created_at', { ascending: false })
-
-  if (error) {
-    // Une variante manquante ne doit pas empecher d'afficher la fiche.
-    console.error('[hotgyaal] chargement des déclinaisons impossible', error)
-    return { product, variants: [product] }
-  }
-
-  // `ilike` ramene aussi les noms qui commencent pareil sans etre des
-  // declinaisons ("Top Azur Long" face a "Top Azur") : on ne garde que
-  // celles dont la base correspond exactement.
-  const variants = ((data ?? []) as Product[])
-    .map(normalizeProduct)
-    .filter((candidate) => getProductVariantMeta(candidate).baseName === baseName)
-
-  return { product, variants: variants.length ? variants : [product] }
+  return { product, variants: await getVariantsOf(product) }
 }
 
 export const upsertProduct = async (

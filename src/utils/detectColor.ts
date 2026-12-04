@@ -11,7 +11,7 @@ import {
  * pixels (recadree comme une vignette), puis analysee. Le fichier est local,
  * donc lisible par le canvas sans restriction d'origine.
  */
-export const detectColorFromFile = async (file: File): Promise<string | null> => {
+export const detectColorFromFile = async (file: Blob): Promise<string | null> => {
   if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') {
     return null
   }

@@ -6,8 +6,8 @@ import { ColorSwatches } from '../components/ColorSwatches'
 import { GalleryColorPicker } from '../components/GalleryColorPicker'
 import { useCart } from '../context/CartContext'
 import { isSupabaseConfigured, resolveCatalogErrorMessage } from '../lib/supabase'
-import { describeGalleryColor, useGalleryColors } from '../services/galleryColors'
-import { getProductWithVariants } from '../services/products'
+import { describeGalleryColor } from '../services/galleryColors'
+import { getProductWithVariants, getVariantsOf, normalizeProduct } from '../services/products'
 import type { Product } from '../types'
 import { formatCurrency } from '../utils/format'
 import { getProductVariantMeta } from '../utils/products'
@@ -19,6 +19,7 @@ import {
   shareWithFallback,
 } from '../utils/share'
 import { stripColorTag } from '../utils/colorTag'
+import { galleryImagesOf, paletteFromImages } from '../utils/galleryPalette'
 import { toAbsoluteUrl } from '../utils/site'
 
 const trimMetaDescription = (value: string, maxLength = 160) => {
@@ -28,6 +29,30 @@ const trimMetaDescription = (value: string, maxLength = 160) => {
   }
 
   return `${clean.slice(0, maxLength - 1).trimEnd()}…`
+}
+
+/*
+ * Fiche deposee dans la page par le Worker (worker/product.ts), sous forme de
+ * JSON inerte. Elle ne sert qu'une fois, pour le slug demande.
+ */
+const EMBEDDED_PRODUCT_ID = 'hg-produit'
+
+const readEmbeddedProduct = (slug: string): Product | null => {
+  if (typeof document === 'undefined') {
+    return null
+  }
+
+  const node = document.getElementById(EMBEDDED_PRODUCT_ID)
+  if (!node?.textContent) {
+    return null
+  }
+
+  try {
+    const parsed = normalizeProduct(JSON.parse(node.textContent) as Product)
+    return parsed.slug.trim().toLowerCase() === slug ? parsed : null
+  } catch {
+    return null
+  }
 }
 
 type ProductPageProps = {
@@ -99,11 +124,34 @@ export const ProductPage = ({
       return
     }
 
+    /*
+     * A l'ouverture directe d'une fiche, le Worker a deja lu le produit pour
+     * remplir les balises de partage : il le glisse dans la page, on l'affiche
+     * sans attendre. Ses declinaisons de couleur arrivent juste apres ; elles
+     * ne remplacent l'affichage que si la cliente est toujours sur cette fiche.
+     */
+    const embedded = readEmbeddedProduct(normalizedSlug)
+    if (embedded) {
+      setProduct(embedded)
+      setVariants([embedded])
+      setActiveImage(embedded.image_url)
+      setError(null)
+      setLoading(false)
+
+      void getVariantsOf(embedded).then((related) => {
+        setVariants((current) =>
+          current.length === 1 && current[0].id === embedded.id ? related : current,
+        )
+      })
+      return
+    }
+
     let ignore = false
 
     const loadProduct = async () => {
       try {
         setLoading(true)
+
         // Deux requetes ciblees : la fiche et ses declinaisons. Avant, la page
         // rapatriait les 600 produits du catalogue pour n'en afficher qu'un.
         const { product: data, variants: related } =
@@ -148,11 +196,7 @@ export const ProductPage = ({
       return []
     }
 
-    const imagePool = [product.image_url, ...(product.gallery_urls ?? [])].filter(
-      Boolean,
-    ) as string[]
-
-    return Array.from(new Set(imagePool))
+    return galleryImagesOf(product)
   }, [product])
 
   /*
@@ -161,11 +205,12 @@ export const ProductPage = ({
    * accompagne l'article dans le panier.
    */
   const galleryIsColors = variants.length <= 1 && gallery.length >= 2
-  const { data: galleryColors, loading: galleryColorsLoading } = useGalleryColors(
-    product?.id ?? null,
-    product?.updated_at,
-    galleryIsColors,
+  // Les teintes sont inscrites dans l'adresse des photos : rien a telecharger.
+  const galleryColors = useMemo(
+    () => (galleryIsColors ? paletteFromImages(gallery) : null),
+    [gallery, galleryIsColors],
   )
+  const galleryColorsLoading = false
 
   const requestedColorIndex = useMemo(() => {
     const raw = Array.isArray(router.query.coloris) ? router.query.coloris[0] : router.query.coloris
