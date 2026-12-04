@@ -1,10 +1,10 @@
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useCart } from '../context/CartContext'
 import {
   describeGalleryColor,
   useGalleryColorIndex,
-  useGalleryColors,
+  useGalleryImages,
 } from '../services/galleryColors'
 import type { Product } from '../types'
 import { formatCurrency } from '../utils/format'
@@ -44,39 +44,9 @@ const shortenName = (value: string) => {
   return `${words.slice(0, MAX_NAME_WORDS).join(' ')}...`
 }
 
-/* Vrai une fois que l'element est entre dans l'ecran (ou presque). */
-const useSeenOnce = <T extends Element>() => {
-  const ref = useRef<T | null>(null)
-  // Sans IntersectionObserver (vieux navigateurs), on charge tout de suite.
-  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined')
-
-  useEffect(() => {
-    const node = ref.current
-    if (!node || seen) {
-      return
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setSeen(true)
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '200px 0px' },
-    )
-
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [seen])
-
-  return { ref, seen }
-}
-
 export const ProductCard = ({ product }: ProductCardProps) => {
   const { addToCart } = useCart()
   const [isAdding, setIsAdding] = useState(false)
-  const { ref, seen } = useSeenOnce<HTMLElement>()
 
   /*
    * Deux facons d'avoir plusieurs coloris :
@@ -87,16 +57,24 @@ export const ProductCard = ({ product }: ProductCardProps) => {
   const [selectedVariant, setSelectedVariant] = useState<Product | null>(null)
   const active = selectedVariant ?? variants[0] ?? product
 
+  /*
+   * Les pastilles viennent de l'index des coloris, charge une fois pour toute
+   * la page. Les photos des autres coloris ne sont demandees que si la cliente
+   * touche une pastille.
+   */
   const colorIndex = useGalleryColorIndex()
-  const galleryCount = variants.length > 1 ? 0 : (colorIndex[product.id]?.count ?? 0)
+  const galleryEntry = variants.length > 1 ? null : (colorIndex[product.id] ?? null)
+  const galleryCount = galleryEntry?.count ?? 0
   const hasGalleryColors = galleryCount >= 2
-  const { data: galleryColors, loading: galleryColorsLoading } = useGalleryColors(
-    product.id,
-    product.updated_at,
-    hasGalleryColors && seen,
-  )
   const [galleryIndex, setGalleryIndex] = useState(0)
-  const galleryColor = hasGalleryColors ? (galleryColors?.colors[galleryIndex] ?? null) : null
+  const galleryImages = useGalleryImages(product.id, hasGalleryColors && galleryIndex > 0)
+  const galleryColor =
+    hasGalleryColors && galleryEntry
+      ? {
+          ...galleryEntry.colors[galleryIndex],
+          url: galleryIndex === 0 ? product.image_url : (galleryImages?.[galleryIndex] ?? null),
+        }
+      : null
 
   const href =
     hasGalleryColors && galleryIndex > 0
@@ -151,11 +129,10 @@ export const ProductCard = ({ product }: ProductCardProps) => {
     }, 320)
   }
 
-  const showGalleryPicker =
-    hasGalleryColors && !galleryColorsLoading && galleryColors?.mode === 'couleurs'
+  const showGalleryPicker = hasGalleryColors && galleryEntry?.mode === 'couleurs'
 
   return (
-    <article ref={ref} className="product-card-v2 product-card-v2--commerce">
+    <article className="product-card-v2 product-card-v2--commerce">
       <Link href={href} className="product-card-v2__media" aria-label={product.name}>
         <img
           key={imageUrl}
@@ -191,10 +168,13 @@ export const ProductCard = ({ product }: ProductCardProps) => {
 
         {hasGalleryColors ? (
           <div className="product-card-v2__colors">
-            {showGalleryPicker ? (
+            {showGalleryPicker && galleryEntry ? (
               <GalleryColorPicker
-                images={galleryColors.colors.map((color) => color.url)}
-                data={galleryColors}
+                images={galleryEntry.colors.map(() => '')}
+                data={{
+                  mode: 'couleurs',
+                  colors: galleryEntry.colors.map((color) => ({ ...color, url: '' })),
+                }}
                 loading={false}
                 activeIndex={galleryIndex}
                 onSelect={setGalleryIndex}

@@ -6,19 +6,20 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "preview": "next build && wrangler dev",
+    "deploy": "next build && wrangler deploy",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
+    "backfill:colors": "esbuild scripts/backfill-color-tags.ts --bundle --platform=node --format=esm --external:sharp --outfile=.wrangler/backfill-color-tags.mjs --log-level=warning && node .wrangler/backfill-color-tags.mjs"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1120.0",
     "@supabase/supabase-js": "^2.95.3",
     "next": "^15.3.4",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "sharp": "^0.34.5"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
     "@eslint/js": "^9.39.1",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.5",
@@ -26,7 +27,9 @@
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "globals": "^16.5.0",
+    "sharp": "^0.34.5",
     "typescript": "~5.9.3",
-    "typescript-eslint": "^8.46.4"
+    "typescript-eslint": "^8.46.4",
+    "wrangler": "^4.171.0"
   }
 }

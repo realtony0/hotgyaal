@@ -1,5 +1,4 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { fetchGalleryColors } from '../../services/galleryColors'
 import type { Product } from '../../types'
 import { readColorTag, stripColorTag, writeColorTag, type ColorDisplay } from '../../utils/colorTag'
 import { isLightHex, nameForHex } from '../../utils/colors'
@@ -66,17 +65,36 @@ export const displayFromProduct = (product: Product): DisplayChoice =>
   (product.image_url ? readColorTag(product.image_url).display : undefined) ?? 'auto'
 
 /*
- * Complete les teintes manquantes d'une fiche existante avec celles mesurees
- * par le serveur (deja en cache pour les fiches publiees).
+ * Complete les teintes manquantes d'une fiche existante. Les photos deja
+ * publiees portent en principe leur teinte dans leur adresse ; pour celles
+ * qui ne l'ont pas, on la mesure ici, dans le navigateur, comme pour une photo
+ * que l'on vient de choisir. Si la photo ne peut pas etre relue, la teinte
+ * reste a choisir a la main.
  */
+const detectColorFromUrl = async (url: string): Promise<string | null> => {
+  try {
+    const response = await fetch(url)
+    if (!response.ok) {
+      return null
+    }
+    return await detectColorFromFile(await response.blob())
+  } catch {
+    return null
+  }
+}
+
 export const loadMeasuredColors = async (
   product: Product,
   setEntries: Dispatch<SetStateAction<ColorEntry[]>>,
 ) => {
-  const response = await fetchGalleryColors(product.id, product.updated_at)
-  const measured = new Map(
-    (response?.colors ?? []).map((color) => [stripColorTag(color.url), color.hex]),
-  )
+  const pending = entriesFromProduct(product)
+    .filter((entry) => entry.detecting)
+    .map((entry) => entry.src)
+
+  const measured = new Map<string, string | null>()
+  for (const src of pending) {
+    measured.set(src, await detectColorFromUrl(src))
+  }
 
   setEntries((current) =>
     current.map((entry) =>

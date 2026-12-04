@@ -1,0 +1,15 @@
+# Variables du Worker pour `npm run preview` (copier en .dev.vars).
+# En production : les valeurs publiques sont dans wrangler.jsonc, les secrets
+# se posent avec `wrangler secret put NOM`.
+
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+# Cle secrete du projet Supabase : contourne la RLS, sert aux routes /api.
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SECRET_KEY
+# Code d'acces au back-office, verifie cote serveur.
+ADMIN_ACCESS_CODE=CHANGE_ME
+# Secret aleatoire signant le cookie de session admin (openssl rand -hex 32).
+ADMIN_SESSION_SECRET=CHANGE_ME_random_hex
+# Domaine public du bucket R2 des images, sans slash final.
+R2_PUBLIC_BASE_URL=https://pub-xxxxxxxx.r2.dev
+SITE_URL=https://hotgyaal.com

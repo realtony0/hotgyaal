@@ -1,0 +1,15 @@
+# En-tetes de securite appliques a toutes les pages et fichiers statiques.
+#
+# La CSP est volontairement stricte mais couvre les origines reellement
+# utilisees : images sur R2, API Supabase, polices Google. 'unsafe-inline' reste
+# necessaire pour les scripts d'hydratation et les styles en ligne de Next.
+/*
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://*.r2.dev https://*.supabase.co; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co https://*.r2.dev; frame-src 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Les fichiers de Next portent une empreinte dans leur nom : cache long.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

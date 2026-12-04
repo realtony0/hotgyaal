@@ -16,6 +16,7 @@ out
 .env
 .env.*
 !.env.example
+!.env.production
 
 # Editor directories and files
 .vscode/*
@@ -31,3 +32,9 @@ tmp_preview
 
 # Artefacts de compilation TypeScript
 tsconfig.tsbuildinfo
+
+# Cloudflare (wrangler)
+.wrangler
+.dev.vars
+.color-measurements.json
+.color-backfill-backup.json

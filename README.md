@@ -18,8 +18,10 @@ Supabase est obligatoire pour le fonctionnement du front, du checkout et du back
 
 ## Stack
 
-- Next.js 15 (Pages Router) + React 19 + TypeScript
-- Supabase (`Auth`, `Postgres`, `Storage`)
+- Next.js 15 (Pages Router, export statique) + React 19 + TypeScript
+- Cloudflare Workers : pages statiques + petit serveur (`worker/`) pour les
+  commandes, l'administration et l'envoi d'images
+- Supabase (`Auth`, `Postgres`) et Cloudflare R2 (images)
 
 ## Installation
 
@@ -35,8 +37,10 @@ NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 NEXT_PUBLIC_SITE_URL=https://hotgyaal.com
 NEXT_PUBLIC_ORDER_CHAT_NUMBER=221774931474
-NEXT_PUBLIC_ADMIN_ACCESS_CODE=142022
 ```
+
+Les variables du serveur (cle secrete Supabase, code d'acces admin) ne vont pas
+dans `.env` : copier `.dev.vars.example` en `.dev.vars` et le remplir.
 
 ## Configuration Supabase
 
@@ -90,16 +94,13 @@ Les visuels ne sont pas stockes dans Supabase: son quota d'egress avait fini
 par suspendre le projet. Ils vivent sur Cloudflare R2, qui ne facture pas la
 bande passante sortante. La base ne conserve que leur URL.
 
-Mise en place:
+Le Worker depose les fichiers dans le bucket par une liaison directe
+(`r2_buckets` dans `wrangler.jsonc`) : aucun identifiant de stockage a gerer.
+`R2_PUBLIC_BASE_URL` donne le domaine public du bucket.
 
-1. Creer un bucket R2 dans le tableau de bord Cloudflare.
-2. Lui rattacher un domaine public (par exemple `img.hotgyaal.com`).
-3. Creer un jeton d'API R2 avec les droits de lecture et d'ecriture.
-4. Renseigner les cinq variables `R2_*` (voir `.env.example`) dans Vercel.
-
-Tant que ces variables sont absentes, la route `/api/upload` repond `501` et
-l'envoi bascule automatiquement sur le stockage Supabase: la boutique
-fonctionne, mais le quota d'egress reste expose.
+Si la liaison est absente, la route `/api/upload` repond `501` et l'envoi
+bascule sur le stockage Supabase : la boutique fonctionne, mais le quota
+d'egress reste expose.
 
 Les photos sont redimensionnees et converties en WebP dans le navigateur avant
 l'envoi (voir `src/utils/image.ts`), afin d'eviter les fichiers demesures
@@ -112,20 +113,41 @@ venant des telephones.
 ### Accès admin
 
 - Ouvrir `/admin/login`
-- Code d'accès: `NEXT_PUBLIC_ADMIN_ACCESS_CODE` (fallback `142022`)
-- Aucun role Supabase admin n'est requis avec la configuration SQL actuelle.
+- Code d'accès : le secret `ADMIN_ACCESS_CODE` du Worker, verifie cote serveur.
 
 ## Lancer le projet
 
 ```bash
-npm run dev
+npm run dev        # pages seulement (les routes /api ne repondent pas)
+npm run preview    # site complet en local : export statique + Worker
 ```
 
-Build production:
+## Hebergement (Cloudflare Workers)
+
+`next build` exporte la boutique en pages statiques dans `out/`. Cloudflare les
+sert directement ; le Worker (`worker/`) n'est appele que pour `/api/*`,
+`/produit/<slug>` (balises de partage) et `/sitemap.xml`. Une visite coute donc
+tres peu de requetes serveur.
 
 ```bash
-npm run build
-npm run start
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+npx wrangler secret put ADMIN_ACCESS_CODE
+npx wrangler secret put ADMIN_SESSION_SECRET
+npm run deploy     # next build + wrangler deploy
+```
+
+Les valeurs publiques sont dans `.env.production` (navigateur) et
+`wrangler.jsonc` (Worker).
+
+### Coloris des photos
+
+La teinte de chaque coloris est inscrite dans l'adresse de sa photo
+(`src/utils/colorTag.ts`). L'administration le fait a l'enregistrement d'une
+fiche. Pour les fiches plus anciennes :
+
+```bash
+npm run backfill:colors              # mesure, n'ecrit rien
+npm run backfill:colors -- --write   # enregistre (cle secrete Supabase requise)
 ```
 
 ## Routes principales
@@ -141,9 +163,8 @@ npm run start
 ## Securite (acces base)
 
 Le navigateur ne lit que le catalogue avec la cle publishable. Les ecritures et
-la lecture des commandes passent par les routes serveur `/api/*`, qui utilisent
-la cle `service_role` (variable serveur `SUPABASE_SERVICE_ROLE_KEY`, jamais
-`NEXT_PUBLIC`). Le back-office s'authentifie par un cookie signe pose par
+la lecture des commandes passent par les routes `/api/*` du Worker, qui utilisent
+la cle secrete (secret `SUPABASE_SERVICE_ROLE_KEY`, jamais `NEXT_PUBLIC`). Le back-office s'authentifie par un cookie signe pose par
 `/api/admin/login` apres verification du code cote serveur (`ADMIN_ACCESS_CODE`,
 signe avec `ADMIN_SESSION_SECRET`).
 

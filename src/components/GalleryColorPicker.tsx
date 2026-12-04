@@ -48,8 +48,9 @@ export const GalleryColorPicker = ({
   return (
     <div className={classNames} role="group" aria-label="Coloris disponibles">
       {shown.map((url, index) => {
+        const key = `${index}:${url}`
         if (loading) {
-          return <span key={url} className="gallery-color gallery-color--loading" aria-hidden="true" />
+          return <span key={key} className="gallery-color gallery-color--loading" aria-hidden="true" />
         }
 
         const color = data?.colors[index]
@@ -61,7 +62,7 @@ export const GalleryColorPicker = ({
         if (asPhotos || !color?.hex) {
           return (
             <button
-              key={url}
+              key={key}
               type="button"
               className={isActive ? 'gallery-color gallery-color--photo is-active' : 'gallery-color gallery-color--photo'}
               onClick={(event) => {
@@ -80,7 +81,7 @@ export const GalleryColorPicker = ({
 
         return (
           <button
-            key={url}
+            key={key}
             type="button"
             className={[
               'gallery-color',
